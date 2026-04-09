@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My First 3D Scene</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #060610; overflow: hidden; }
+    canvas { display: block; }
+
+    #info {
+      position: absolute;
+      bottom: 24px;
+      left: 24px;
+      color: rgba(255, 255, 255, 0.35);
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 12px;
+      line-height: 1.8;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+
+<div id="info">
+  drag to orbit · scroll to zoom · right-drag to pan
+</div>
+
+<!-- importmap：告诉浏览器 "three" 这个名字从哪里加载 -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ─────────────────────────────────────────────
+// 1. 场景 Scene
+//    所有 3D 物体、灯光都要 add 到这里
+// ─────────────────────────────────────────────
+const scene = new THREE.Scene();
+
+
+// ─────────────────────────────────────────────
+// 2. 相机 PerspectiveCamera（透视相机）
+//    参数：视角FOV / 宽高比 / 近裁面 / 远裁面
+//    近裁面之内、远裁面之外的物体不会渲染
+// ─────────────────────────────────────────────
+const camera = new THREE.PerspectiveCamera(
+  60,
+  window.innerWidth / window.innerHeight,
+  0.1,
+  100
+);
+camera.position.set(0, 1.5, 7);
+
+
+// ─────────────────────────────────────────────
+// 3. 渲染器 WebGLRenderer
+//    antialias 开启抗锯齿，边缘更平滑
+// ─────────────────────────────────────────────
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;  // 电影级色调映射
+renderer.toneMappingExposure = 1.2;
+document.body.appendChild(renderer.domElement);
+
+
+// ─────────────────────────────────────────────
+// 4. 鼠标轨道控制 OrbitControls
+//    拖拽旋转、滚轮缩放、右键平移
+// ─────────────────────────────────────────────
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;    // 惯性阻尼，手感更顺滑
+controls.dampingFactor = 0.04;
+controls.minDistance = 2;
+controls.maxDistance = 20;
+
+
+// ─────────────────────────────────────────────
+// 5. 灯光 Lights
+//    Three.js 的 MeshStandardMaterial 需要有光才能看到颜色
+// ─────────────────────────────────────────────
+
+// 环境光：给所有物体补一点底色，防止背光面全黑
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+scene.add(ambientLight);
+
+// 主灯：蓝紫色点光源，从右上方照射
+const mainLight = new THREE.PointLight(0x7755ff, 120, 30);
+mainLight.position.set(4, 6, 4);
+mainLight.castShadow = true;
+mainLight.shadow.mapSize.set(1024, 1024);
+scene.add(mainLight);
+
+// 辅灯：暖粉色点光源，从左侧补光
+const fillLight = new THREE.PointLight(0xff4488, 60, 20);
+fillLight.position.set(-5, 2, 2);
+scene.add(fillLight);
+
+// 背光：青色点光源，从后方打轮廓光
+const rimLight = new THREE.PointLight(0x00ffcc, 40, 15);
+rimLight.position.set(0, 3, -6);
+scene.add(rimLight);
+
+
+// ─────────────────────────────────────────────
+// 6. 几何体 + 材质 = 网格 Mesh
+//
+//    Geometry：定义形状（顶点坐标）
+//    Material：定义外观（颜色、金属感、粗糙度）
+//    Mesh = Geometry + Material，放入场景才可见
+//
+//    MeshStandardMaterial 是 PBR 材质（基于物理渲染）
+//    metalness: 0~1，越大越像金属
+//    roughness: 0~1，0=镜面反射，1=完全粗糙
+// ─────────────────────────────────────────────
+
+// — 立方体（左） —
+const boxGeo = new THREE.BoxGeometry(1.6, 1.6, 1.6);
+const boxMat = new THREE.MeshStandardMaterial({
+  color: 0x6644ff,
+  metalness: 0.2,
+  roughness: 0.3,
+});
+const box = new THREE.Mesh(boxGeo, boxMat);
+box.position.set(-2.8, 0, 0);
+box.castShadow = true;
+scene.add(box);
+
+// — 球体（中） —
+// SphereGeometry(半径, 水平分段, 垂直分段)
+// 分段越多越圆，但顶点也越多
+const sphereGeo = new THREE.SphereGeometry(1.0, 64, 64);
+const sphereMat = new THREE.MeshStandardMaterial({
+  color: 0xff3366,
+  metalness: 0.85,
+  roughness: 0.08,   // 几乎是镜面，高光很亮
+});
+const sphere = new THREE.Mesh(sphereGeo, sphereMat);
+sphere.position.set(0, 0, 0);
+sphere.castShadow = true;
+scene.add(sphere);
+
+// — 圆环（右） —
+// TorusGeometry(环半径, 管道半径, 管道分段, 环分段)
+const torusGeo = new THREE.TorusGeometry(0.85, 0.32, 32, 120);
+const torusMat = new THREE.MeshStandardMaterial({
+  color: 0x00ffaa,
+  metalness: 0.6,
+  roughness: 0.15,
+});
+const torus = new THREE.Mesh(torusGeo, torusMat);
+torus.position.set(2.8, 0, 0);
+torus.castShadow = true;
+scene.add(torus);
+
+// — 二十面体（背景装饰，半透明线框）—
+const icoGeo = new THREE.IcosahedronGeometry(4.5, 1);
+const icoMat = new THREE.MeshBasicMaterial({
+  color: 0x334455,
+  wireframe: true,  // 线框模式
+  transparent: true,
+  opacity: 0.12,
+});
+const ico = new THREE.Mesh(icoGeo, icoMat);
+scene.add(ico);
+
+// — 地面 —
+const floorGeo = new THREE.PlaneGeometry(30, 30);
+const floorMat = new THREE.MeshStandardMaterial({
+  color: 0x0a0a18,
+  roughness: 0.9,
+  metalness: 0.1,
+});
+const floor = new THREE.Mesh(floorGeo, floorMat);
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = -1.5;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// — 小光点（可视化光源位置）—
+const dotGeo = new THREE.SphereGeometry(0.08, 8, 8);
+
+const dot1 = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color: 0x7755ff }));
+dot1.position.copy(mainLight.position);
+scene.add(dot1);
+
+const dot2 = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color: 0xff4488 }));
+dot2.position.copy(fillLight.position);
+scene.add(dot2);
+
+const dot3 = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color: 0x00ffcc }));
+dot3.position.copy(rimLight.position);
+scene.add(dot3);
+
+
+// ─────────────────────────────────────────────
+// 7. 动画循环 Animation Loop
+//
+//    requestAnimationFrame(fn) = 浏览器每帧调用 fn
+//    目标帧率通常是 60fps，即每 16.6ms 调用一次
+//
+//    clock.getElapsedTime() 返回从启动到现在的秒数
+//    用时间驱动动画，而不是帧数，
+//    这样在任何帧率下速度都一致
+// ─────────────────────────────────────────────
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  const t = clock.getElapsedTime(); // t = 运行秒数，一直在增长
+
+  // 立方体：绕 XY 轴旋转
+  // rotation 单位是弧度，× t 就是匀速旋转
+  box.rotation.x = t * 0.5;
+  box.rotation.y = t * 0.7;
+
+  // 球体：上下浮动（sin 函数产生 -1~1 的周期振荡）+ 自转
+  sphere.position.y = Math.sin(t * 1.5) * 0.4;
+  sphere.rotation.y = t * 0.3;
+
+  // 圆环：绕两个轴旋转，形成复杂的翻滚感
+  torus.rotation.x = t * 0.7;
+  torus.rotation.z = t * 0.5;
+
+  // 背景二十面体：缓慢旋转
+  ico.rotation.x = t * 0.05;
+  ico.rotation.y = t * 0.08;
+
+  // 主灯绕场景公转，动态光影让画面更有层次
+  mainLight.position.x = Math.sin(t * 0.6) * 5;
+  mainLight.position.z = Math.cos(t * 0.6) * 5;
+  dot1.position.copy(mainLight.position);
+
+  // 更新鼠标控制的惯性
+  controls.update();
+
+  // 渲染这一帧：把 scene 从 camera 的视角画出来
+  renderer.render(scene, camera);
+}
+
+animate();
+
+
+// ─────────────────────────────────────────────
+// 8. 响应窗口大小变化
+//    用户拖动浏览器窗口时，更新相机和渲染器
+// ─────────────────────────────────────────────
+window.addEventListener('resize', () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix(); // 修改相机参数后必须调用
+  renderer.setSize(w, h);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+});
+
+</script>
+</body>
+</html>
